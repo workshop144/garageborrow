@@ -43,7 +43,7 @@ jobs:
 
       - if: steps.key.outputs.configured == 'true'
         id: review
-        uses: anthropics/claude-code-action@a9ac9eb3a874922a7e34246afae3914113c6626f # v1
+        uses: anthropics/claude-code-action@4411a9e9b0283becf4b924f7bce360fd7756c78c # v1
         with:
           anthropic_api_key: ${{ secrets.ANTHROPIC_API_KEY }}
           github_token: ${{ secrets.GITHUB_TOKEN }}
