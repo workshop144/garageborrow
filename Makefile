@@ -1,7 +1,7 @@
 .PHONY: build deploy-guided deploy logs-api logs-notifier destroy validate
 
 build:
-	pnpm build && cd infra && sam build
+	pnpm build && node scripts/build-sharp-layer.mjs && cd infra && sam build
 
 deploy-guided:
 	cd infra && sam deploy --guided

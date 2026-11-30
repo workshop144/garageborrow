@@ -57,10 +57,13 @@ jobs:
           VITE_GARAGE_SLUG: ${{ vars.GARAGE_SLUG }}
 
       - name: Check Lambda runtime imports
-        # Fails while any bundle imports a module the Lambda will not have
-        # (today: sharp in the image resizer, no layer yet), so a broken
-        # function is never deployed. See STATE.md.
+        # Fails while any bundle imports a module the Lambda will not have, so
+        # a broken function is never deployed.
         run: node scripts/check-lambda-externals.mjs
+
+      - name: Build sharp layer
+        # linux/arm64 sharp from pnpm-lock.yaml; sam build only copies it.
+        run: node scripts/build-sharp-layer.mjs
 
       - name: Setup SAM
         uses: aws-actions/setup-sam@341eee193f458fa5aae5d52c94b0c5cf3a1c5a52 # v3
@@ -71,7 +74,8 @@ jobs:
 
       - name: SAM build
         # Every function uses BuildMethod: makefile (apps/api/Makefile), which
-        # copies the esbuild bundles from `pnpm build`; no npm install runs.
+        # copies the esbuild bundles from `pnpm build`, and so does the sharp
+        # layer (layers/sharp/Makefile); no npm install runs.
         run: sam build --template infra/template.yaml
 
       - name: Upload SAM build

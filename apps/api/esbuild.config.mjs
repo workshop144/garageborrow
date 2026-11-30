@@ -3,6 +3,23 @@ import { build, context } from "esbuild";
 
 const watch = process.argv.includes("--watch");
 
+// Lambda exposes layers through NODE_PATH, which Node honours for require() but
+// not for ESM import(). Turn `import("sharp")` into a require() of the external
+// (the banner below defines `require`), so the layer is found.
+const sharpFromLayer = {
+  name: "sharp-from-layer",
+  setup(b) {
+    b.onResolve({ filter: /^sharp$/ }, (args) =>
+      args.namespace === "sharp-layer"
+        ? { path: "sharp", external: true }
+        : { path: "sharp", namespace: "sharp-layer" },
+    );
+    b.onLoad({ filter: /.*/, namespace: "sharp-layer" }, () => ({
+      contents: 'module.exports = require("sharp");',
+    }));
+  },
+};
+
 const common = {
   bundle: true,
   platform: "node",
@@ -10,9 +27,8 @@ const common = {
   format: "esm",
   sourcemap: true,
   minify: !watch,
-  // sharp is meant to ship via an arm64 sharp Lambda layer rather than bundled
-  // (the platform-specific binary would balloon the zip and break cross-arch
-  // deploys); no layer is attached in infra/template.yaml yet, see STATE.md.
+  // sharp ships via SharpLayer (infra/template.yaml) rather than bundled (the
+  // platform-specific binary would balloon the zip and break cross-arch deploys).
   // sam build copies only each handler's own bundle (apps/api/Makefile), so every
   // external here must come from the Lambda runtime or a layer; the deploy
   // workflow refuses to deploy otherwise (scripts/check-lambda-externals.mjs
@@ -23,6 +39,7 @@ const common = {
   },
   logLevel: "info",
   metafile: true,
+  plugins: [sharpFromLayer],
 };
 
 const targets = [
