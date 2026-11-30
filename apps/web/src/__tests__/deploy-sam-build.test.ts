@@ -12,6 +12,10 @@ import deployYml from "../../../../.github/workflows/deploy.yml?raw";
 import template from "../../../../infra/template.yaml?raw";
 import apiMakefile from "../../../api/Makefile?raw";
 import esbuildConfig from "../../../api/esbuild.config.mjs?raw";
+import layerMakefile from "../../../../layers/sharp/Makefile?raw";
+import layerPkg from "../../../../layers/sharp/package.json";
+import layerScript from "../../../../scripts/build-sharp-layer.mjs?raw";
+import apiPkg from "../../../api/package.json";
 import { checkExternals, LAYER_MODULES } from "../../../../scripts/check-lambda-externals.mjs";
 
 // Top-level resources of the template: logical id -> its indented body.
@@ -292,17 +296,71 @@ describe("Lambda import gate (scripts/check-lambda-externals.mjs)", () => {
     expect(checkExternals(tpl(fn("A", "index")), {})).toHaveLength(1);
   });
 
-  it("blocks the real template today: the image resizer needs sharp and has no layer", () => {
-    // When the sharp layer lands, attach it in infra/template.yaml and this
-    // flips to an empty list; update this test in the same PR (STATE.md).
-    const externals = Object.fromEntries(
-      [...template.matchAll(/^ {6}Handler: dist\/([A-Za-z0-9-]+)\./gm)].map(([, stem]) => [
-        `${stem}.js`,
-        stem === "image-resizer" ? ["sharp", "@aws-sdk/client-s3"] : ["node:crypto"],
-      ]),
-    );
-    expect(checkExternals(template, externals)).toEqual([
+  const realExternals = Object.fromEntries(
+    [...template.matchAll(/^ {6}Handler: dist\/([A-Za-z0-9-]+)\./gm)].map(([, stem]) => [
+      `${stem}.js`,
+      stem === "image-resizer" ? ["sharp", "@aws-sdk/client-s3"] : ["node:crypto"],
+    ]),
+  );
+
+  it("passes the real template: the image resizer gets sharp from its layer", () => {
+    expect(checkExternals(template, realExternals)).toEqual([]);
+  });
+
+  it("still blocks the real template if the resizer's layer is detached", () => {
+    const detached = template.replace(/^ {6}Layers:\n {8}- !Ref SharpLayer\n/m, "");
+    expect(detached).not.toBe(template);
+    expect(checkExternals(detached, realExternals)).toEqual([
       expect.stringMatching(/^ImageResizerFunction: .*"sharp".*no layer/),
     ]);
+  });
+});
+
+describe("sharp layer (built from the lockfile)", () => {
+  const all = resources(template);
+
+  it("is an arm64 makefile layer attached to the image resizer only, with no foreign ARN", () => {
+    const layer = all.get("SharpLayer") ?? "";
+    expect(layer).toMatch(/^ {4}Type: AWS::Serverless::LayerVersion$/m);
+    expect(layer).toMatch(/^ {6}BuildMethod: makefile$/m);
+    expect(layer).toMatch(/^ {6}ContentUri: \.\.\/layers\/sharp\/$/m);
+    expect(layer).toMatch(/^ {6}CompatibleArchitectures:\n {8}- arm64\n/m);
+    const attached = [...all].filter(([, body]) => /^ {6}Layers:/m.test(body));
+    expect(attached.map(([id]) => id)).toEqual(["ImageResizerFunction"]);
+    expect(attached[0][1]).toMatch(/^ {6}Layers:\n {8}- !Ref SharpLayer\n(?! {8}-)/m);
+  });
+
+  it("the layer Makefile only copies, and fails when the layer was not built", () => {
+    const lines = layerMakefile
+      .split("\n")
+      .filter((l) => l.startsWith("\t"))
+      .map((l) => l.replace(/"[^"]*"/g, '""'));
+    expect(lines.length).toBeGreaterThan(0);
+    expect(lines.join("\n")).not.toMatch(/\b(npm|npx|pnpm|yarn|corepack|node|curl|wget)\b(?!_)/);
+    expect(layerMakefile).toMatch(/^\t@test -d build\/nodejs\/node_modules\/sharp \|\|/m);
+  });
+
+  it("installs from the lockfile for linux/arm64/glibc without scripts", () => {
+    for (const flag of ["--ignore-scripts", "--os=linux", "--cpu=arm64", "--libc=glibc"]) {
+      expect(layerScript).toContain(`"${flag}"`);
+    }
+    // --legacy makes pnpm deploy ignore the lockfile.
+    expect(layerScript).not.toMatch(/"--legacy"|"--no-frozen-lockfile"/);
+  });
+
+  it("holds the sharp version the API is tested with", () => {
+    expect(layerPkg.dependencies).toEqual({ sharp: apiPkg.dependencies.sharp });
+  });
+
+  it("is built in the job without the deploy role, before sam build", () => {
+    const step = stepIndex(buildSteps, /run: node scripts\/build-sharp-layer\.mjs$/m);
+    expect(step).toBeGreaterThan(stepIndex(buildSteps, /pnpm install/));
+    expect(step).toBeLessThan(stepIndex(buildSteps, /run: sam build/));
+    expect(buildSteps[step]).not.toMatch(/continue-on-error|\|\| true/);
+  });
+
+  it("the resizer bundle loads sharp with require, which honours the layer's NODE_PATH", () => {
+    expect(esbuildConfig).toMatch(/module\.exports = require\("sharp"\)/);
+    expect(esbuildConfig).toMatch(/plugins: \[sharpFromLayer\]/);
   });
 });
