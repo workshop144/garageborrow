@@ -14,7 +14,7 @@
 // since the tag that told browsers how to turn the photo is dropped too.
 //
 // `sharp` is intentionally listed as an external in esbuild — at deploy
-// time we ship it via the AWS Lambda layer published by the sharp authors
+// time it comes from SharpLayer (infra/template.yaml), built from the lockfile,
 // rather than bundling the platform-specific binary into the function zip.
 
 import { GetObjectCommand, PutObjectCommand, S3Client } from "@aws-sdk/client-s3";

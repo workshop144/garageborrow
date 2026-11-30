@@ -1,6 +1,8 @@
 packages:
   - "apps/*"
   - "packages/*"
+  # Lambda layers: scripts/build-sharp-layer.mjs deploys layers/sharp for linux/arm64.
+  - "layers/*"
   # CI-only tooling (Lighthouse). deploy.yml installs with --filter '!./tools/*'.
   - "tools/*"
 

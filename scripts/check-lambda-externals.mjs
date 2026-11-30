@@ -3,9 +3,8 @@
 // runtime must exist in the Lambda. `sam build` ships only the handler's own
 // esbuild bundle (apps/api/Makefile), no node_modules, so an external is only
 // safe when the runtime provides it (Node builtins, `@aws-sdk/*` in nodejs24.x)
-// or the function attaches a layer that provides it. Anything else (today:
-// `sharp` in the image resizer, which has no layer yet) would deploy a function
-// that fails at import, so the deploy workflow's build job runs this and stops.
+// or the function attaches a layer that provides it (sharp
+// in the image resizer). Anything else would deploy a function that fails at import, so the deploy workflow's build job runs this and stops.
 //
 // Usage: node scripts/check-lambda-externals.mjs [template] [externals.json]
 // Reads apps/api/dist/externals.json, written by apps/api/esbuild.config.mjs.

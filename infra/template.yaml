@@ -836,6 +836,23 @@ Resources:
   # `Events: { Type: S3 }` would auto-wire it but creates the well-known
   # circular dependency (Bucket ↔ Function). Hardcoded names + explicit
   # resources break the cycle.
+  # sharp for linux/arm64, built from pnpm-lock.yaml by scripts/build-sharp-layer.mjs;
+  # layers/sharp/Makefile only copies it (no third-party layer ARN).
+  SharpLayer:
+    Type: AWS::Serverless::LayerVersion
+    Metadata:
+      BuildMethod: makefile
+      BuildArchitecture: arm64
+    Properties:
+      LayerName: !Sub garageborrow-sharp-${Stage}
+      Description: sharp and its linux-arm64 libvips binaries.
+      ContentUri: ../layers/sharp/
+      CompatibleRuntimes:
+        - nodejs24.x
+      CompatibleArchitectures:
+        - arm64
+      RetentionPolicy: Delete
+
   ImageResizerFunction:
     Type: AWS::Serverless::Function
     # pnpm build bundles apps/api/dist; apps/api/Makefile only copies it, so
@@ -846,6 +863,8 @@ Resources:
       FunctionName: !Sub garageborrow-image-resizer-${Stage}
       CodeUri: ../apps/api/
       Handler: dist/image-resizer.handler
+      Layers:
+        - !Ref SharpLayer
       MemorySize: 1024
       Timeout: 60
       ReservedConcurrentExecutions: 5
