@@ -4,6 +4,6 @@
   "private": true,
   "description": "Lambda layer holding only sharp (linux/arm64/glibc), built from pnpm-lock.yaml by scripts/build-sharp-layer.mjs.",
   "dependencies": {
-    "sharp": "^0.35.5"
+    "sharp": "^0.35.6"
   }
 }
